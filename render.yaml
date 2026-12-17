@@ -1,0 +1,35 @@
+services:
+  - type: web
+    name: star-cineplex-ticket-tracker
+    runtime: docker
+    plan: free
+    healthCheckPath: /health
+    envVars:
+      - key: DB_PATH
+        value: /tmp/tracker.db
+      - key: MOVIE_TITLE
+        value: "Avengers: Doomsday"
+      - key: STAR_BASE_URL
+        value: "https://starcineplex.com"
+      - key: STAR_API_URL
+        value: "https://api.kichole.com"
+      - key: KNOWN_BRANCHES
+        value: "Bashundhara City,Shimanto Shambhar"
+      - key: DEFAULT_TRACK_DATES
+        value: "2026-12-21"
+      - key: MIN_TICKET_PRICE_BDT
+        value: "400"
+      - key: MAX_TICKET_PRICE_BDT
+        value: "600"
+      - key: SMTP_HOST
+        value: smtp.gmail.com
+      - key: SMTP_PORT
+        value: "587"
+      - key: SMTP_USER
+        sync: false
+      - key: SMTP_PASSWORD
+        sync: false
+      - key: EMAIL_FROM
+        sync: false
+      - key: ADMIN_TOKEN
+        generateValue: true
