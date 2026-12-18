@@ -17,6 +17,14 @@ def _list(name: str, default: str) -> list[str]:
     ]
 
 
+def _branch_list(name: str, default: str) -> list[str]:
+    """Known branches: separated by ';' or '|' so names may contain commas
+    (e.g. "Sony Square, Mirpur"). Falls back to comma separation."""
+    raw = os.getenv(name, default)
+    parts = re.split(r"[;|]", raw) if re.search(r"[;|]", raw) else raw.split(",")
+    return [x.strip() for x in parts if x.strip()]
+
+
 def _tokens(title: str) -> list[str]:
     return [
         t
@@ -131,9 +139,9 @@ def load_settings() -> Settings:
             "bashundhara"
         ).lower(),
 
-        known_branches=_list(
+        known_branches=_branch_list(
             "KNOWN_BRANCHES",
-            "Bashundhara City,Shimanto Shambhar"
+            "Bashundhara City;Shimanto Shambhar;Sony Square, Mirpur"
         ),
 
         check_minutes=int(

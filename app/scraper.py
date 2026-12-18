@@ -10,6 +10,7 @@ Safety rule: a date is LIVE only when ALL of these are true:
 Anything unclear is ignored, never reported as LIVE.
 """
 import re
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from datetime import date, datetime
 from zoneinfo import ZoneInfo
@@ -179,11 +180,24 @@ def _slot_price_range(sh: dict, lo_paisa: int, hi_paisa: int) -> tuple[int, int]
     return min(matching) // 100, max(matching) // 100
 
 
+def _time_sort_key(label: str) -> tuple[int, int]:
+    """Sort show times chronologically ("9:00 AM" before "10:00 AM")."""
+    m = re.match(r"^(\d{1,2}):(\d{2})\s*(AM|PM)?", str(label).strip(), re.I)
+
+    if not m:
+        return (99, 99)
+
+    hour = int(m.group(1)) % 12
+    if (m.group(3) or "").upper() == "PM":
+        hour += 12
+    return (hour, int(m.group(2)))
+
+
 def _date_shows_from_slots(day: str, slots: list[ShowSlot]) -> DateShows | None:
     if not slots:
         return None
 
-    ordered = sorted(slots, key=lambda x: x.time)
+    ordered = sorted(slots, key=lambda x: _time_sort_key(x.time))
     first = ordered[0]
     return DateShows(
         date=day,
@@ -369,33 +383,49 @@ def scan(
 
         out = build_scan_result(movie, venues, shows, s, today=today)
 
-        # Independently verify every show's booking link; drop shows that fail.
+        # Independently verify every show's booking link in parallel (so a slow
+        # booking page never delays the update email); drop shows that fail.
+        links: list[str] = []
+        seen: set[str] = set()
+
+        for b in out.branches:
+            if b.status != "LIVE":
+                continue
+            for ds in b.shows:
+                for slot in ds.slots:
+                    if slot.booking_url and slot.booking_url not in seen:
+                        seen.add(slot.booking_url)
+                        links.append(slot.booking_url)
+
+        checked: dict[str, bool] = {}
+
+        if links:
+            def _verify(url: str):
+                try:
+                    chk = client.get(url)
+
+                    if chk.status_code >= 400:
+                        raise ValueError(f"HTTP {chk.status_code}")
+
+                    return url, True, None
+                except Exception as e:  # noqa: BLE001
+                    return url, False, e
+
+            workers = min(16, len(links))
+            with ThreadPoolExecutor(max_workers=workers) as pool:
+                for url, ok, err in pool.map(_verify, links):
+                    checked[url] = ok
+                    if not ok:
+                        print(f"Booking link skipped: {url} ({err})")
+
         for b in out.branches:
             if b.status != "LIVE":
                 continue
 
             verified_dates: list[DateShows] = []
-            checked: dict[str, bool] = {}
 
             for ds in b.shows:
-                ok_slots: list[ShowSlot] = []
-
-                for slot in ds.slots:
-                    if slot.booking_url not in checked:
-                        try:
-                            chk = client.get(slot.booking_url)
-
-                            if chk.status_code >= 400:
-                                raise ValueError(f"HTTP {chk.status_code}")
-
-                            checked[slot.booking_url] = True
-                        except Exception as e:  # noqa: BLE001
-                            checked[slot.booking_url] = False
-                            print(f"Booking link skipped: {slot.booking_url} ({e})")
-
-                    if checked[slot.booking_url]:
-                        ok_slots.append(slot)
-
+                ok_slots = [slot for slot in ds.slots if checked.get(slot.booking_url)]
                 verified = _date_shows_from_slots(ds.date, ok_slots)
 
                 if verified is not None:

@@ -43,7 +43,7 @@ async def lifespan(app: FastAPI):
     scheduler.add_job(
         job, IntervalTrigger(minutes=settings.check_minutes, timezone=tz),
         id="check", max_instances=1, coalesce=True, misfire_grace_time=600,
-        next_run_time=now + timedelta(seconds=10),  # first check shortly after boot
+        next_run_time=now + timedelta(seconds=1),  # first check right after boot
     )
     scheduler.start()
     yield

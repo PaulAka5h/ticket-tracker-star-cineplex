@@ -14,7 +14,7 @@ services:
       - key: STAR_API_URL
         value: "https://api.kichole.com"
       - key: KNOWN_BRANCHES
-        value: "Bashundhara City,Shimanto Shambhar"
+        value: "Bashundhara City;Shimanto Shambhar;Sony Square, Mirpur"
       - key: DEFAULT_TRACK_DATES
         value: "2026-12-21"
       - key: MIN_TICKET_PRICE_BDT

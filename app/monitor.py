@@ -5,6 +5,7 @@
   * a "not on sale yet" reminder for tracked dates that are still pending
 """
 import logging
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
@@ -131,7 +132,8 @@ def send_updates(
     """
     today = today or datetime.now(ZoneInfo(s.timezone)).date().isoformat()
     live = _live_items_from_db(db, today)
-    sent = skipped = failed = 0
+    skipped = 0
+    jobs: list[tuple[str, list[dict], list[str], str]] = []
 
     for pref in db.list_recipient_prefs():
         if not pref.get("daily"):
@@ -147,16 +149,34 @@ def send_updates(
         items = [it for it in live if _matches(pref, it, s)]
         on_sale_dates = {it["date"] for it in items}
         pending_dates = [d for d in tracked_dates if d not in on_sale_dates]
-        email = pref["email"]
-        summary = _summary(items, pending_dates)
+        jobs.append((
+            pref["email"], items, pending_dates, _summary(items, pending_dates)
+        ))
 
+    def _deliver(job):
+        email, items, pending_dates, summary = job
         try:
             send_fn(s, email, items, pending_dates)
+            return job, True, None
+        except Exception as e:  # noqa: BLE001
+            return job, False, e
+
+    # Send to recipients in parallel so one slow SMTP session never delays others.
+    if len(jobs) <= 1:
+        results = [_deliver(job) for job in jobs]
+    else:
+        with ThreadPoolExecutor(max_workers=min(8, len(jobs))) as pool:
+            results = list(pool.map(_deliver, jobs))
+
+    sent = failed = 0
+
+    for (email, _items, _pending_dates, summary), ok, error in results:
+        if ok:
             db.record_update(email, today, summary, True)
             sent += 1
-        except Exception as e:  # noqa: BLE001
-            log.error("Update email to %s failed: %s", email, e)
-            db.record_update(email, today, summary, False, str(e))
+        else:
+            log.error("Update email to %s failed: %s", email, error)
+            db.record_update(email, today, summary, False, str(error))
             failed += 1
 
     return {

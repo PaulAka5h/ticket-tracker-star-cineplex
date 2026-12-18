@@ -3,7 +3,8 @@
 Watches the **official Star Cineplex API** for **Avengers: Doomsday** and emails you after **every
 check** (default every 30 minutes; set `CHECK_EVERY_MINUTES=3` for every 3 minutes).
 **Bashundhara City is the primary branch** and is always shown and listed first in every email.
-**Shimanto Shambhar** is the other tracked branch (SKS Tower is no longer tracked).
+**Shimanto Shambhar** and **Sony Square, Mirpur** are the other tracked branches (SKS Tower is no
+longer tracked).
 
 **Only tickets priced BDT 400–600 (inclusive) count. 2D and 3D both count.** A show is included when
 at least one of its ticket categories is in that range; the email and dashboard show **every show
@@ -50,7 +51,7 @@ Never use your normal password and never commit `.env`.
 | --- | --- | --- |
 | `MOVIE_TITLE` | `Avengers: Doomsday` | Movie to track |
 | `PRIMARY_BRANCH_KEYWORD` | `bashundhara` | Branch keyword shown/listed first |
-| `KNOWN_BRANCHES` | `Bashundhara City,Shimanto Shambhar` | Tracked branches (API venue names) |
+| `KNOWN_BRANCHES` | `Bashundhara City;Shimanto Shambhar;Sony Square, Mirpur` | Tracked branches (API venue names, `;`-separated so names may contain commas) |
 | `STAR_BASE_URL` | `https://starcineplex.com` | Public site base (booking links) |
 | `STAR_API_URL` | `https://api.kichole.com` | Official API base |
 | `DEFAULT_TRACK_DATES` | `2026-12-21` | Tracked dates for recipients with no dates selected |

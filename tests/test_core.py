@@ -20,13 +20,14 @@ from app.scraper import (
     scan,
 )
 
-S = load_settings()
-PRICED = replace(
-    S,
+S = replace(
+    load_settings(),
+    known_branches=["Bashundhara City", "Shimanto Shambhar", "Sony Square, Mirpur"],
     min_price_bdt=400,
     max_price_bdt=600,
     default_track_dates=["2026-12-21"],
 )
+PRICED = S
 
 MOVIE = {
     "id": "m1",
@@ -39,6 +40,7 @@ VENUES = [
     {"id": "v2", "name": {"en": "SKS Tower"}, "slug": "sks-tower"},
     {"id": "v3", "name": {"en": "Shimanto Shambhar"}, "slug": "shimanto-shambhar"},
     {"id": "v4", "name": {"en": "Shimanto Tower, Narayanganj"}, "slug": "shimanto-tower-narayanganj"},
+    {"id": "v5", "name": {"en": "Sony Square, Mirpur"}, "slug": "sony-square"},
 ]
 
 
@@ -60,6 +62,10 @@ SHOWS = [
     # Shimanto: 21 Dec has a 400 BDT show plus a show with 600 BDT + overpriced 1800 category.
     {"id": "s21-shim-early", "movieId": "m1", "venueId": "v3", "date": "2026-12-21", "time": "20:00", "status": "Selling", "pricing": _p(40000, "regular")},
     {"id": "s21-shim", "movieId": "m1", "venueId": "v3", "date": "2026-12-21", "time": "21:00", "status": "Selling", "pricing": [{"category": "premium", "price": 60000}, {"category": "royal", "price": 180000}]},
+    # Sony Square, Mirpur: two 18 Dec shows (600) and one 20 Dec show (450).
+    {"id": "s18-mirpur-1", "movieId": "m1", "venueId": "v5", "date": "2026-12-18", "time": "11:00", "status": "Selling", "pricing": _p(60000)},
+    {"id": "s18-mirpur-2", "movieId": "m1", "venueId": "v5", "date": "2026-12-18", "time": "13:45", "status": "Selling", "pricing": _p(60000)},
+    {"id": "s20-mirpur-1", "movieId": "m1", "venueId": "v5", "date": "2026-12-20", "time": "10:40", "status": "Selling", "pricing": _p(45000)},
     # Another movie on the same date must not count.
     {"id": "other-movie", "movieId": "other", "venueId": "v1", "date": "2026-12-21", "time": "09:00", "status": "Selling", "pricing": _p(55000)},
 ]
@@ -72,6 +78,8 @@ def test_find_movie_and_venues():
     assert find_movie([{"slug": "other"}, MOVIE], S)["id"] == "m1"
     assert find_venue("Bashundhara City", VENUES)["id"] == "v1"
     assert find_venue("Shimanto Shambhar", VENUES)["id"] == "v3"
+    assert find_venue("Sony Square, Mirpur", VENUES)["id"] == "v5"
+    assert find_venue("Shimanto Tower", VENUES)["id"] == "v4"
     assert find_venue("Nowhere", VENUES) is None
 
 
@@ -109,9 +117,20 @@ def test_scan_live_dates_filters_price_and_branch():
     assert (ds.price_min, ds.price_max) == (400, 600)
     assert ds.booking_url == "https://starcineplex.com/shows/s21-shim-early/seats"
 
+    # Sony Square, Mirpur is tracked as a third branch, listed after Shimanto.
+    mirpur = by["Sony Square, Mirpur"]
+    assert not mirpur.is_primary and mirpur.status == "LIVE"
+    assert [d.date for d in mirpur.shows] == ["2026-12-18", "2026-12-20"]
+    assert [(s.time, s.price_min, s.price_max) for s in mirpur.shows[0].slots] == [
+        ("11:00 AM", 600, 600), ("1:45 PM", 600, 600),
+    ]
+    assert [(s.price_min, s.price_max) for s in mirpur.shows[1].slots] == [(450, 450)]
+
     # SKS Tower is no longer tracked even though the API lists it.
     assert "SKS Tower" not in by
-    assert [b.name for b in res.branches] == ["Bashundhara City", "Shimanto Shambhar"]
+    assert [b.name for b in res.branches] == [
+        "Bashundhara City", "Shimanto Shambhar", "Sony Square, Mirpur",
+    ]
 
 
 def test_price_filter_is_inclusive_and_ignores_unclear_pricing():
@@ -145,6 +164,18 @@ def test_price_filter_is_inclusive_and_ignores_unclear_pricing():
         (400, 400), (600, 600), (500, 500),
     ]
     assert ds.booking_url.endswith("/shows/p400/seats")
+
+
+def test_show_times_sorted_chronologically_not_as_text():
+    def show(sid, time):
+        return {"id": sid, "movieId": "m1", "venueId": "v1", "date": "2026-12-18",
+                "time": time, "status": "Selling", "pricing": _p(55000)}
+
+    shows = [show("s13", "13:00"), show("s9", "09:00"), show("s10", "10:00")]
+    res = build_scan_result(MOVIE, VENUES, shows, S, today="2026-12-17")
+    ds = res.branches[0].shows[0]
+    assert [s.time for s in ds.slots] == ["9:00 AM", "10:00 AM", "1:00 PM"]
+    assert ds.time == "9:00 AM" and ds.booking_url.endswith("/shows/s9/seats")
 
 
 def test_only_out_of_range_shows_means_branch_not_live():
@@ -200,7 +231,7 @@ class _Client:
 
 
 def test_scan_uses_official_api_and_verifies_each_show_link():
-    client = _Client(fail={"s18-late", "s21-shim-early"})
+    client = _Client(fail={"s18-late", "s21-shim-early", "s18-mirpur-2"})
     res = scan(S, client=client, today="2026-12-17")
 
     bash = res.branches[0]
@@ -217,15 +248,58 @@ def test_scan_uses_official_api_and_verifies_each_show_link():
     assert [(s.time, s.price_min) for s in shim.shows[0].slots] == [("9:00 PM", 600)]
     assert shim.shows[0].booking_url.endswith("/shows/s21-shim/seats")
 
+    mirpur = res.branches[2]
+    assert mirpur.name == "Sony Square, Mirpur" and mirpur.status == "LIVE"
+    # One Mirpur link failed, the other 18 Dec show and the 20 Dec show remain.
+    assert [d.date for d in mirpur.shows] == ["2026-12-18", "2026-12-20"]
+    assert [(s.time, s.price_min) for s in mirpur.shows[0].slots] == [("11:00 AM", 600)]
+    assert [(s.time, s.price_min) for s in mirpur.shows[1].slots] == [("10:40 AM", 450)]
+
     # Verified each unique show link, including ones that were dropped.
     assert any(u.endswith("/shows/s18-late/seats") for u in client.urls)
     assert any(u.endswith("/shows/s21-shim-early/seats") for u in client.urls)
+    assert any(u.endswith("/shows/s18-mirpur-2/seats") for u in client.urls)
 
     # When every slot's booking link fails, the branch is not live.
     res2 = scan(S, client=_Client(fail={"s21-shim-early", "s21-shim"}), today="2026-12-17")
     shim2 = res2.branches[1]
     assert shim2.status == "NOT_LIVE" and not shim2.shows
     assert "failed verification" in shim2.detail.lower()
+
+
+def test_booking_links_are_verified_in_parallel():
+    """Slow booking pages must not delay the check/email one by one."""
+    import threading
+    import time
+
+    class SlowClient(_Client):
+        def __init__(self):
+            super().__init__()
+            self.active = 0
+            self.max_active = 0
+            self.lock = threading.Lock()
+
+        def get(self, url, params=None):
+            if url.endswith("/seats"):
+                with self.lock:
+                    self.active += 1
+                    self.max_active = max(self.max_active, self.active)
+                time.sleep(0.08)
+                with self.lock:
+                    self.active -= 1
+                self.urls.append(url)
+                return _Resp(status=200)
+            return super().get(url, params=params)
+
+    client = SlowClient()
+    started = time.monotonic()
+    res = scan(S, client=client, today="2026-12-17")
+    elapsed = time.monotonic() - started
+
+    assert res.branches[0].status == "LIVE"
+    assert client.max_active >= 3
+    # 24+ links at 0.08s each sequentially would take ~2s+; parallel is far faster.
+    assert elapsed < 1.0
 
 
 # ---------------- email rendering ----------------
@@ -524,10 +598,20 @@ def test_default_price_range_and_invalid_range(monkeypatch):
         load_settings()
 
 
-def test_default_branches_exclude_sks_tower(monkeypatch):
+def test_default_branches_include_mirpur_and_exclude_sks(monkeypatch):
     monkeypatch.delenv("KNOWN_BRANCHES", raising=False)
     s = load_settings()
-    assert s.known_branches == ["Bashundhara City", "Shimanto Shambhar"]
+    assert s.known_branches == [
+        "Bashundhara City", "Shimanto Shambhar", "Sony Square, Mirpur",
+    ]
+
+
+def test_known_branches_can_contain_commas(monkeypatch):
+    monkeypatch.setenv("KNOWN_BRANCHES", "Bashundhara City; Sony Square, Mirpur")
+    assert load_settings().known_branches == ["Bashundhara City", "Sony Square, Mirpur"]
+    # Old comma-separated configs still work.
+    monkeypatch.setenv("KNOWN_BRANCHES", "Bashundhara City, Shimanto Shambhar")
+    assert load_settings().known_branches == ["Bashundhara City", "Shimanto Shambhar"]
 
 
 def test_invalid_default_track_dates_rejected(monkeypatch):
