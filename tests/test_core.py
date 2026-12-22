@@ -7,7 +7,7 @@ import pytest
 
 from app.config import load_settings
 from app.db import Database
-from app.monitor import effective_dates, run_check, send_updates
+from app.monitor import effective_dates, rolling_dates, run_check, send_updates
 from app.notifier import build_update
 from app.scraper import (
     BranchResult,
@@ -22,10 +22,9 @@ from app.scraper import (
 
 S = replace(
     load_settings(),
-    known_branches=["Bashundhara City", "Shimanto Shambhar", "Sony Square, Mirpur"],
+    known_branches=["Bashundhara City", "Cinema North", "Sony Square, Mirpur"],
     min_price_bdt=400,
     max_price_bdt=600,
-    default_track_dates=["2026-12-21"],
 )
 PRICED = S
 
@@ -38,8 +37,8 @@ MOVIE = {
 VENUES = [
     {"id": "v1", "name": {"en": "Bashundhara City"}, "slug": "bashundhara-city"},
     {"id": "v2", "name": {"en": "SKS Tower"}, "slug": "sks-tower"},
-    {"id": "v3", "name": {"en": "Shimanto Shambhar"}, "slug": "shimanto-shambhar"},
-    {"id": "v4", "name": {"en": "Shimanto Tower, Narayanganj"}, "slug": "shimanto-tower-narayanganj"},
+    {"id": "v3", "name": {"en": "Cinema North"}, "slug": "cinema-north"},
+    {"id": "v4", "name": {"en": "Narayanganj Tower"}, "slug": "narayanganj-tower"},
     {"id": "v5", "name": {"en": "Sony Square, Mirpur"}, "slug": "sony-square"},
 ]
 
@@ -59,9 +58,9 @@ SHOWS = [
     # SKS: ignored branch entirely.
     {"id": "s19-sks", "movieId": "m1", "venueId": "v2", "date": "2026-12-19", "time": "12:00", "status": "Selling", "pricing": _p(55000)},
     {"id": "s21-cancelled", "movieId": "m1", "venueId": "v2", "date": "2026-12-21", "time": "12:00", "status": "Cancelled", "pricing": _p(55000)},
-    # Shimanto: 21 Dec has a 400 BDT show plus a show with 600 BDT + overpriced 1800 category.
-    {"id": "s21-shim-early", "movieId": "m1", "venueId": "v3", "date": "2026-12-21", "time": "20:00", "status": "Selling", "pricing": _p(40000, "regular")},
-    {"id": "s21-shim", "movieId": "m1", "venueId": "v3", "date": "2026-12-21", "time": "21:00", "status": "Selling", "pricing": [{"category": "premium", "price": 60000}, {"category": "royal", "price": 180000}]},
+    # Cinema North: 21 Dec has a 400 BDT show plus a 600 BDT show with an overpriced category.
+    {"id": "s21-test-early", "movieId": "m1", "venueId": "v3", "date": "2026-12-21", "time": "20:00", "status": "Selling", "pricing": _p(40000, "regular")},
+    {"id": "s21-test", "movieId": "m1", "venueId": "v3", "date": "2026-12-21", "time": "21:00", "status": "Selling", "pricing": [{"category": "premium", "price": 60000}, {"category": "royal", "price": 180000}]},
     # Sony Square, Mirpur: two 18 Dec shows (600) and one 20 Dec show (450).
     {"id": "s18-mirpur-1", "movieId": "m1", "venueId": "v5", "date": "2026-12-18", "time": "11:00", "status": "Selling", "pricing": _p(60000)},
     {"id": "s18-mirpur-2", "movieId": "m1", "venueId": "v5", "date": "2026-12-18", "time": "13:45", "status": "Selling", "pricing": _p(60000)},
@@ -77,9 +76,9 @@ SHOWS = [
 def test_find_movie_and_venues():
     assert find_movie([{"slug": "other"}, MOVIE], S)["id"] == "m1"
     assert find_venue("Bashundhara City", VENUES)["id"] == "v1"
-    assert find_venue("Shimanto Shambhar", VENUES)["id"] == "v3"
+    assert find_venue("Cinema North", VENUES)["id"] == "v3"
     assert find_venue("Sony Square, Mirpur", VENUES)["id"] == "v5"
-    assert find_venue("Shimanto Tower", VENUES)["id"] == "v4"
+    assert find_venue("Narayanganj Tower", VENUES)["id"] == "v4"
     assert find_venue("Nowhere", VENUES) is None
 
 
@@ -106,18 +105,18 @@ def test_scan_live_dates_filters_price_and_branch():
     assert [(s.time, s.price_min, s.price_max) for s in d21.slots] == [("7:30 PM", 600, 600)]
     assert "18 Dec" in bash.detail and "21 Dec" in bash.detail
 
-    shim = by["Shimanto Shambhar"]
-    assert shim.status == "LIVE"
-    assert [d.date for d in shim.shows] == ["2026-12-21"]
-    ds = shim.shows[0]
+    test_branch = by["Cinema North"]
+    assert test_branch.status == "LIVE"
+    assert [d.date for d in test_branch.shows] == ["2026-12-21"]
+    ds = test_branch.shows[0]
     assert [(s.time, s.price_min, s.price_max) for s in ds.slots] == [
         ("8:00 PM", 400, 400), ("9:00 PM", 600, 600),
     ]
     assert ds.time == "8:00 PM" and ds.count == 2
     assert (ds.price_min, ds.price_max) == (400, 600)
-    assert ds.booking_url == "https://starcineplex.com/shows/s21-shim-early/seats"
+    assert ds.booking_url == "https://starcineplex.com/shows/s21-test-early/seats"
 
-    # Sony Square, Mirpur is tracked as a third branch, listed after Shimanto.
+    # Sony Square, Mirpur is tracked as a third branch, listed after Cinema North.
     mirpur = by["Sony Square, Mirpur"]
     assert not mirpur.is_primary and mirpur.status == "LIVE"
     assert [d.date for d in mirpur.shows] == ["2026-12-18", "2026-12-20"]
@@ -129,7 +128,7 @@ def test_scan_live_dates_filters_price_and_branch():
     # SKS Tower is no longer tracked even though the API lists it.
     assert "SKS Tower" not in by
     assert [b.name for b in res.branches] == [
-        "Bashundhara City", "Shimanto Shambhar", "Sony Square, Mirpur",
+        "Bashundhara City", "Cinema North", "Sony Square, Mirpur",
     ]
 
 
@@ -231,7 +230,7 @@ class _Client:
 
 
 def test_scan_uses_official_api_and_verifies_each_show_link():
-    client = _Client(fail={"s18-late", "s21-shim-early", "s18-mirpur-2"})
+    client = _Client(fail={"s18-late", "s21-test-early", "s18-mirpur-2"})
     res = scan(S, client=client, today="2026-12-17")
 
     bash = res.branches[0]
@@ -242,11 +241,11 @@ def test_scan_uses_official_api_and_verifies_each_show_link():
     # 21 Dec unaffected.
     assert [s.time for s in bash.shows[1].slots] == ["7:30 PM"]
 
-    shim = res.branches[1]
-    assert shim.status == "LIVE"
-    # Shimanto's 8:00 PM link failed, so only 9:00 PM is shown/bookable.
-    assert [(s.time, s.price_min) for s in shim.shows[0].slots] == [("9:00 PM", 600)]
-    assert shim.shows[0].booking_url.endswith("/shows/s21-shim/seats")
+    test_branch = res.branches[1]
+    assert test_branch.status == "LIVE"
+    # The 8:00 PM link failed, so only 9:00 PM is shown/bookable.
+    assert [(s.time, s.price_min) for s in test_branch.shows[0].slots] == [("9:00 PM", 600)]
+    assert test_branch.shows[0].booking_url.endswith("/shows/s21-test/seats")
 
     mirpur = res.branches[2]
     assert mirpur.name == "Sony Square, Mirpur" and mirpur.status == "LIVE"
@@ -257,14 +256,14 @@ def test_scan_uses_official_api_and_verifies_each_show_link():
 
     # Verified each unique show link, including ones that were dropped.
     assert any(u.endswith("/shows/s18-late/seats") for u in client.urls)
-    assert any(u.endswith("/shows/s21-shim-early/seats") for u in client.urls)
+    assert any(u.endswith("/shows/s21-test-early/seats") for u in client.urls)
     assert any(u.endswith("/shows/s18-mirpur-2/seats") for u in client.urls)
 
     # When every slot's booking link fails, the branch is not live.
-    res2 = scan(S, client=_Client(fail={"s21-shim-early", "s21-shim"}), today="2026-12-17")
-    shim2 = res2.branches[1]
-    assert shim2.status == "NOT_LIVE" and not shim2.shows
-    assert "failed verification" in shim2.detail.lower()
+    res2 = scan(S, client=_Client(fail={"s21-test-early", "s21-test"}), today="2026-12-17")
+    test_branch2 = res2.branches[1]
+    assert test_branch2.status == "NOT_LIVE" and not test_branch2.shows
+    assert "failed verification" in test_branch2.detail.lower()
 
 
 def test_booking_links_are_verified_in_parallel():
@@ -316,7 +315,7 @@ ITEMS = [
         ],
     },
     {
-        "branch": "Shimanto Shambhar", "is_primary": False, "date": "2026-12-21",
+        "branch": "Cinema North", "is_primary": False, "date": "2026-12-21",
         "time": "9:00 PM", "count": 1, "booking_url": "https://x.test/b/2",
         "price_min": 550, "price_max": 550,
         "slots": [
@@ -336,7 +335,7 @@ def test_update_email_lists_every_show_time_and_booking_link():
         assert expected in body
     for expected in ("https://x.test/b/1", "https://x.test/b/3", "https://x.test/b/2"):
         assert expected in body
-    assert body.index("Bashundhara City") < body.index("Shimanto Shambhar")
+    assert body.index("Bashundhara City") < body.index("Cinema North")
     assert "BDT 400\u2013600" in body
 
     html = msg.get_body(preferencelist=("html",)).get_content()
@@ -380,7 +379,7 @@ def _slot(time, url, price):
 
 def _priced_scan(_s):
     return ScanResult(True, None, "https://x.test/movies/avengers-doomsday", [
-        BranchResult("Shimanto Shambhar", "LIVE", False, shows=[
+        BranchResult("Cinema North", "LIVE", False, shows=[
             _ds("2026-12-21", _slot("10:00 AM", "https://x.test/b/2", 450)),
             _ds("2026-12-22", _slot("10:00 AM", "https://x.test/b/4", 500)),
         ]),
@@ -405,18 +404,21 @@ def test_check_sends_update_email_after_every_check():
         db.add_recipient("a@example.com")
         sent = []
         send = lambda s, to, items, pending=None: sent.append((to, items, pending))
-        r1 = run_check(db, PRICED, _priced_scan, send)
-        r2 = run_check(db, PRICED, _priced_scan, send)
+        r1 = run_check(db, PRICED, _priced_scan, send, today="2026-12-21")
+        r2 = run_check(db, PRICED, _priced_scan, send, today="2026-12-21")
         # One email per check, not deduplicated across checks.
         assert r1["sent"] == 1 and r2["sent"] == 1
         assert len(sent) == 2
         to, items, pending = sent[0]
         assert to == "a@example.com"
         assert [(i["branch"], i["date"]) for i in items] == [
-            ("Bashundhara City", "2026-12-21"), ("Shimanto Shambhar", "2026-12-21"),
+            ("Bashundhara City", "2026-12-21"),
+            ("Bashundhara City", "2026-12-22"),
+            ("Cinema North", "2026-12-21"),
+            ("Cinema North", "2026-12-22"),
         ]
         assert [s["time"] for s in items[0]["slots"]] == ["10:00 AM", "07:30 PM"]
-        assert pending == []
+        assert pending == ["2026-12-23"]
         updates = db.list_updates()
         assert len(updates) == 2 and all(u["ok"] == 1 for u in updates)
 
@@ -424,9 +426,9 @@ def test_check_sends_update_email_after_every_check():
 def test_update_emails_respect_prefs_and_pending_dates():
     with tempfile.TemporaryDirectory() as d:
         db = _tmp_db(d)
-        db.add_recipient("a@example.com")  # default 21 Dec, all branches
+        db.add_recipient("a@example.com")  # rolling dates, all branches
         db.add_recipient("b@example.com")
-        db.update_recipient("b@example.com", dates=["2026-12-22"], branches=["Shimanto Shambhar"])
+        db.update_recipient("b@example.com", dates=["2026-12-22"], branches=["Cinema North"])
         db.add_recipient("c@example.com")
         db.update_recipient("c@example.com", dates=["2026-12-23"], branches=["Bashundhara City"])
         db.add_recipient("off@example.com")
@@ -436,17 +438,20 @@ def test_update_emails_respect_prefs_and_pending_dates():
 
         sent = {}
         send = lambda s, to, items, pending=None: sent.__setitem__(to, (items, pending))
-        res = run_check(db, PRICED, _priced_scan, send)
+        res = run_check(db, PRICED, _priced_scan, send, today="2026-12-21")
         assert res["sent"] == 3 and res["skipped"] == 2 and res["failed"] == 0
 
         a_items, a_pending = sent["a@example.com"]
         assert [(i["branch"], i["date"]) for i in a_items] == [
-            ("Bashundhara City", "2026-12-21"), ("Shimanto Shambhar", "2026-12-21"),
+            ("Bashundhara City", "2026-12-21"),
+            ("Bashundhara City", "2026-12-22"),
+            ("Cinema North", "2026-12-21"),
+            ("Cinema North", "2026-12-22"),
         ]
-        assert a_pending == []
+        assert a_pending == ["2026-12-23"]
 
         b_items, b_pending = sent["b@example.com"]
-        assert [(i["branch"], i["date"]) for i in b_items] == [("Shimanto Shambhar", "2026-12-22")]
+        assert [(i["branch"], i["date"]) for i in b_items] == [("Cinema North", "2026-12-22")]
         assert b_pending == []
 
         c_items, c_pending = sent["c@example.com"]
@@ -495,26 +500,65 @@ def test_send_updates_uses_saved_showtimes_without_rescanning():
         db.add_recipient("a@example.com")
         sent = []
         send = lambda s, to, items, pending=None: sent.append((items, pending))
-        # Nothing scanned yet -> pending 21 Dec update is still sent.
+        # With no on-sale shows, the rolling window covers today and tomorrow.
         r1 = send_updates(db, PRICED, send, today="2026-12-17")
         assert r1["sent"] == 1
-        assert sent[0][0] == [] and sent[0][1] == ["2026-12-21"]
-        # After a scan is saved, the same call lists on-sale items for 21 Dec.
+        assert sent[0][0] == [] and sent[0][1] == ["2026-12-17", "2026-12-18"]
+        # After a scan is saved, the rolling window extends past the latest sale date.
         scan_res = _priced_scan(None)
         db.save_scan(scan_res.branches, True, None, scan_res.page_url)
         r2 = send_updates(db, PRICED, send, today="2026-12-17")
         assert r2["sent"] == 1
         items, pending = sent[1]
-        assert [i["branch"] for i in items] == ["Bashundhara City", "Shimanto Shambhar"]
-        assert pending == []
+        assert [(i["branch"], i["date"]) for i in items] == [
+            ("Bashundhara City", "2026-12-21"),
+            ("Bashundhara City", "2026-12-22"),
+            ("Cinema North", "2026-12-21"),
+            ("Cinema North", "2026-12-22"),
+        ]
+        assert pending == [
+            "2026-12-17", "2026-12-18", "2026-12-19", "2026-12-20",
+            "2026-12-23",
+        ]
 
 
-def test_default_tracked_date_is_21_dec(monkeypatch):
-    monkeypatch.delenv("DEFAULT_TRACK_DATES", raising=False)
-    s = load_settings()
-    assert s.default_track_dates == ["2026-12-21"]
-    assert effective_dates({"dates": []}, s) == ["2026-12-21"]
-    assert effective_dates({"dates": ["2026-12-20"]}, s) == ["2026-12-20"]
+def test_empty_recipient_date_preferences_use_rolling_dates():
+    rolling = ["2026-12-23", "2026-12-24", "2026-12-25"]
+    assert effective_dates({"dates": []}, rolling) == rolling
+    assert effective_dates({"dates": ["2026-12-26"]}, rolling) == ["2026-12-26"]
+
+
+def test_rolling_dates_extend_after_latest_on_sale_date():
+    with tempfile.TemporaryDirectory() as d:
+        db = _tmp_db(d)
+        assert rolling_dates(db, today="2026-12-23") == [
+            "2026-12-23", "2026-12-24",
+        ]
+
+        first_scan = ScanResult(True, None, "https://x.test", [
+            BranchResult("Bashundhara City", "LIVE", True, shows=[
+                _ds("2026-12-23", _slot("10:00 AM", "https://x.test/23", 550)),
+                _ds("2026-12-24", _slot("10:00 AM", "https://x.test/24", 550)),
+            ]),
+        ])
+        db.save_scan(first_scan.branches, True, None, first_scan.page_url)
+        assert rolling_dates(db, today="2026-12-23") == [
+            "2026-12-23", "2026-12-24", "2026-12-25",
+        ]
+
+        next_scan = ScanResult(True, None, "https://x.test", [
+            BranchResult("Bashundhara City", "LIVE", True, shows=[
+                _ds("2026-12-24", _slot("10:00 AM", "https://x.test/24", 550)),
+                _ds("2026-12-25", _slot("10:00 AM", "https://x.test/25", 550)),
+            ]),
+        ])
+        db.save_scan(next_scan.branches, True, None, next_scan.page_url)
+        assert rolling_dates(db, today="2026-12-23") == [
+            "2026-12-23", "2026-12-24", "2026-12-25", "2026-12-26",
+        ]
+        assert rolling_dates(db, today="2026-12-24") == [
+            "2026-12-24", "2026-12-25", "2026-12-26",
+        ]
 
 
 # ---------------- DB migrations / pruning / prefs ----------------
@@ -542,7 +586,7 @@ def test_old_showtimes_table_migrates(tmp_path):
         ("10:00 AM", 600, 600), ("07:30 PM", 550, 550),
     ]
     assert by_key[("Bashundhara City", "2026-12-22")]["price_min"] == 400
-    assert by_key[("Shimanto Shambhar", "2026-12-21")]["slots"][0]["booking_url"] == "https://x.test/b/2"
+    assert by_key[("Cinema North", "2026-12-21")]["slots"][0]["booking_url"] == "https://x.test/b/2"
 
 
 def test_prune_branches_removes_sks_data_and_prefs():
@@ -560,7 +604,7 @@ def test_prune_branches_removes_sks_data_and_prefs():
         ])
         db.save_scan(res.branches, True, None, res.page_url)
 
-        db.prune_branches(["Bashundhara City", "Shimanto Shambhar"])
+        db.prune_branches(["Bashundhara City", "Sony Square, Mirpur"])
 
         assert [b["branch"] for b in db.list_branches()] == ["Bashundhara City"]
         assert {r["branch"] for r in db.list_showtimes()} == {"Bashundhara City"}
@@ -573,12 +617,12 @@ def test_recipient_prefs_persist():
         db = _tmp_db(d)
         assert db.add_recipient("A@Example.com") is True
         assert db.add_recipient("a@example.com") is False
-        assert db.update_recipient("a@example.com", dates=["2026-12-22", "2026-12-21"], branches=["Shimanto Shambhar"], daily=False)
+        assert db.update_recipient("a@example.com", dates=["2026-12-22", "2026-12-21"], branches=["Cinema North"], daily=False)
         pref = db.list_recipient_prefs()[0]
         assert pref == {
             "email": "a@example.com",
             "dates": ["2026-12-21", "2026-12-22"],
-            "branches": ["Shimanto Shambhar"],
+            "branches": ["Cinema North"],
             "daily": False,
         }
 
@@ -602,7 +646,7 @@ def test_default_branches_include_mirpur_and_exclude_sks(monkeypatch):
     monkeypatch.delenv("KNOWN_BRANCHES", raising=False)
     s = load_settings()
     assert s.known_branches == [
-        "Bashundhara City", "Shimanto Shambhar", "Sony Square, Mirpur",
+        "Bashundhara City", "Sony Square, Mirpur",
     ]
 
 
@@ -610,11 +654,5 @@ def test_known_branches_can_contain_commas(monkeypatch):
     monkeypatch.setenv("KNOWN_BRANCHES", "Bashundhara City; Sony Square, Mirpur")
     assert load_settings().known_branches == ["Bashundhara City", "Sony Square, Mirpur"]
     # Old comma-separated configs still work.
-    monkeypatch.setenv("KNOWN_BRANCHES", "Bashundhara City, Shimanto Shambhar")
-    assert load_settings().known_branches == ["Bashundhara City", "Shimanto Shambhar"]
-
-
-def test_invalid_default_track_dates_rejected(monkeypatch):
-    monkeypatch.setenv("DEFAULT_TRACK_DATES", "21-12-2026")
-    with pytest.raises(ValueError):
-        load_settings()
+    monkeypatch.setenv("KNOWN_BRANCHES", "Bashundhara City, Cinema North")
+    assert load_settings().known_branches == ["Bashundhara City", "Cinema North"]

@@ -16,7 +16,7 @@ from pydantic import BaseModel
 from . import notifier
 from .config import load_settings
 from .db import Database
-from .monitor import run_check, send_updates
+from .monitor import rolling_dates, run_check, send_updates
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(message)s")
 settings = load_settings()
@@ -77,7 +77,7 @@ def _mask(email: str) -> str:
 
 def _available_dates() -> list[str]:
     today = _today()
-    dates = {d for d in settings.default_track_dates if d >= today}
+    dates = set(rolling_dates(db, today))
     dates.update(r["date"] for r in db.list_showtimes() if r["date"] >= today)
     dates.update(r["date"] for r in db.list_recipient_dates() if r["date"] >= today)
     return sorted(dates)
@@ -134,7 +134,7 @@ def status():
         "next_check": j.next_run_time.isoformat() if j and j.next_run_time else None,
         "interval_minutes": settings.check_minutes,
         "timezone": settings.timezone,
-        "default_dates": sorted(settings.default_track_dates),
+        "default_dates": rolling_dates(db, _today()),
         "price_range": {
             "min": settings.min_price_bdt,
             "max": settings.max_price_bdt,

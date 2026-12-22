@@ -53,7 +53,6 @@ class Settings:
     timezone: str
     min_price_bdt: int
     max_price_bdt: int
-    default_track_dates: list[str]
     db_path: str
     smtp_host: str
     smtp_port: int
@@ -85,24 +84,6 @@ def load_settings() -> Settings:
             "MIN_TICKET_PRICE_BDT / MAX_TICKET_PRICE_BDT must be valid BDT amounts "
             f"with MIN <= MAX, got {min_price_bdt}..{max_price_bdt}"
         )
-
-    default_dates_raw = _list("DEFAULT_TRACK_DATES", "2026-12-21")
-    default_track_dates: list[str] = []
-
-    for value in default_dates_raw:
-        try:
-            date.fromisoformat(value)
-        except ValueError:
-            raise ValueError(
-                f"DEFAULT_TRACK_DATES must be comma-separated dates like 2026-12-21, got {value!r}"
-            ) from None
-        if value not in default_track_dates:
-            default_track_dates.append(value)
-
-    if not default_track_dates:
-        raise ValueError("DEFAULT_TRACK_DATES must contain at least one date")
-
-    default_track_dates.sort()
 
     base = os.getenv(
         "STAR_BASE_URL",
@@ -141,7 +122,7 @@ def load_settings() -> Settings:
 
         known_branches=_branch_list(
             "KNOWN_BRANCHES",
-            "Bashundhara City;Shimanto Shambhar;Sony Square, Mirpur"
+            "Bashundhara City;Sony Square, Mirpur"
         ),
 
         check_minutes=int(
@@ -155,7 +136,6 @@ def load_settings() -> Settings:
 
         min_price_bdt=min_price_bdt,
         max_price_bdt=max_price_bdt,
-        default_track_dates=default_track_dates,
 
         db_path=os.getenv(
             "DB_PATH",

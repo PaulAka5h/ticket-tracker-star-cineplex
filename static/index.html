@@ -3,80 +3,101 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#f5f0e8">
 <title>Star Cineplex Ticket Tracker</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/static/style.css">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,300;0,9..144,400;1,9..144,300;1,9..144,400&family=DM+Mono:ital,wght@0,300;0,400;0,500;1,300&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/static/style.css?v=20261223-2">
 </head>
 <body>
 <header class="top">
-  <div class="brand"><span class="dot"></span>STAR CINEPLEX <b>TICKET TRACKER</b></div>
-  <div class="pulse" id="pulse">Connecting…</div>
+  <div class="nav-inner">
+  <a class="brand" href="#overview">Star Cineplex <em>Ticket Tracker</em></a>
+  <button class="menu-toggle" id="menuToggle" type="button" aria-expanded="false" aria-controls="siteNav" aria-label="Open navigation"><span></span><span></span><span></span></button>
+  <nav class="site-nav" id="siteNav" aria-label="Main navigation">
+    <a href="#overview">Overview</a>
+    <a href="#branches">Branches</a>
+    <a href="#activity">Email history</a>
+    <a href="#adminCard">Preferences</a>
+    <button class="theme-toggle" id="themeToggle" type="button" aria-label="Switch to dark mode"><span class="theme-label">Dark mode</span></button>
+  </nav>
+  </div>
 </header>
 
 <main>
-  <section id="banner" class="banner wait">
-    <div class="banner-title" id="bannerTitle">Checking…</div>
-    <div class="banner-sub" id="bannerSub"></div>
-  </section>
-
-  <section class="hero">
-    <div class="poster" id="poster"><span>AVENGERS<br>DOOMSDAY</span></div>
+  <section class="hero" id="overview">
     <div class="hero-info">
-      <p class="eyebrow">Now tracking</p>
-      <h1 id="movieTitle">Avengers: Doomsday</h1>
-      <p class="eyebrow" id="targetLabel">Tracking on-sale shows</p>
-      <p class="muted" id="targetSub"></p>
-      <div class="stats">
-        <div class="stat"><label>Last checked</label><div id="lastChecked">—</div></div>
-        <div class="stat"><label>Next check</label><div id="nextCheck">—</div><small id="countdown"></small></div>
-        <div class="stat"><label>Interval</label><div id="interval">—</div></div>
-        <div class="stat"><label>Email updates</label><div id="updateEvery">—</div><small id="updateSub"></small></div>
-        <div class="stat"><label>Alert emails</label><div id="rcount">—</div></div>
+      <p class="eyebrow hero-eyebrow"><span class="eyebrow-line"></span> Ticket availability monitor</p>
+      <h1 class="hero-title">Tickets for<br><em id="movieTitle">Avengers: Doomsday</em></h1>
+      <p class="hero-copy">Get email updates when matching tickets are verified at the tracked Star Cineplex branches.</p>
+      <p class="tracking-note"><span class="label" id="targetLabel">Checking show dates</span><span class="muted" id="targetSub"></span></p>
+      <div class="hero-actions">
+        <a class="btn primary" href="#branches">View branches</a>
+        <a id="officialLink" class="btn ghost" target="_blank" rel="noopener" hidden>Official movie page</a>
       </div>
-      <a id="officialLink" class="btn ghost" target="_blank" rel="noopener" hidden>Official movie page ↗</a>
     </div>
+    <aside class="status-card" aria-label="Tracker status">
+      <div class="status-card-header">
+        <span class="status-card-title">Ticket status</span>
+        <span class="status-avail"><span class="avail-dot"></span><span id="pulse">Connecting…</span></span>
+      </div>
+      <div class="status-card-body">
+        <div id="banner" class="banner wait" aria-live="polite">
+        <div class="banner-title" id="bannerTitle">Checking…</div>
+        <div class="banner-sub" id="bannerSub"></div>
+        </div>
+        <div class="status-row"><span class="status-key">Last checked</span><span class="status-val" id="lastChecked">—</span></div>
+        <div class="status-row"><span class="status-key">Next check</span><span class="status-val"><span id="nextCheck">—</span> <small id="countdown"></small></span></div>
+        <div class="status-row"><span class="status-key">Scan interval</span><span class="status-val" id="interval">—</span></div>
+        <div class="status-row"><span class="status-key">Email updates</span><span class="status-val"><span id="updateEvery">—</span> <small id="updateSub"></small></span></div>
+        <div class="status-row"><span class="status-key">Alert recipients</span><span class="status-val" id="rcount">—</span></div>
+      </div>
+    </aside>
   </section>
 
-  <section>
-    <h2>Branches &amp; on-sale tickets</h2>
-    <div class="grid" id="branches"></div>
+  <section class="content-section" id="branches">
+    <div class="section-header">
+      <h2 class="section-title">Branch status</h2>
+      <span class="section-count" id="branchCount">—</span>
+    </div>
+    <div class="grid" id="branchesList"></div>
   </section>
 
-  <section class="two">
+  <section class="content-section two" id="activity">
     <div class="card">
-      <h2>Email history</h2>
+      <h2 class="section-title">Email history</h2>
       <div id="history" class="history"><p class="muted">No update emails sent yet.</p></div>
     </div>
     <div class="card" id="adminCard">
-      <h2>Alert emails &amp; preferences</h2>
+      <h2 class="section-title">Alert preferences</h2>
       <div class="row">
-        <input id="token" type="password" placeholder="Admin token" autocomplete="off">
+        <input id="token" type="password" placeholder="Admin token" autocomplete="off" aria-label="Admin token">
         <button class="btn" id="unlock">Unlock</button>
       </div>
       <div id="adminPanel" hidden>
         <div class="row">
-          <input id="newEmail" type="email" placeholder="name@example.com">
-          <button class="btn red" id="addEmail">Add email</button>
+          <input id="newEmail" type="email" placeholder="name@example.com" aria-label="Email address">
+          <button class="btn primary" id="addEmail">Add email</button>
         </div>
         <div id="recipients" class="recipients"></div>
-        <div class="row">
+        <div class="row admin-actions">
           <button class="btn ghost" id="checkNow">Check now</button>
           <button class="btn ghost" id="updateNow">Send update email now</button>
           <button class="btn ghost" id="testMail">Send test email</button>
         </div>
       </div>
-      <p class="muted" id="adminMsg"></p>
+      <p class="muted" id="adminMsg" role="status"></p>
     </div>
   </section>
 </main>
 
 <footer>
-  <div class="developer-credit">
-    <span>Developed by</span>
-    <span class="developer-name">Paul Akash</span>
+  <div class="footer-inner">
+    <span class="footer-l">Star Cineplex Ticket Tracker</span>
+    <span class="footer-r">Developed by <span class="developer-name">Paul Akash</span></span>
   </div>
 </footer>
-<script src="/static/app.js"></script>
+<script src="/static/app.js?v=20261223-2"></script>
 </body>
 </html>

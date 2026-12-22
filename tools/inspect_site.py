@@ -11,7 +11,7 @@ print("Movie found on site :", r.movie_found)
 print("Movie page          :", r.page_url)
 print("Poster              :", r.poster_url)
 print(f"Price filter        : BDT {s.min_price_bdt}-{s.max_price_bdt}")
-print(f"Default dates       : {', '.join(s.default_track_dates)}")
+print("Date window         : today through the day after the latest on-sale date")
 for b in r.branches:
     star = "*" if b.is_primary else " "
     print(f"  {star} {b.name:<22} {b.status:<11} {b.detail}")

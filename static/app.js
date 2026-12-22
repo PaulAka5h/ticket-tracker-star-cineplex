@@ -3,6 +3,86 @@ let state = null;
 let adminData = null;
 let token = sessionStorage.getItem("adminToken") || "";
 
+const themeToggle = $("themeToggle");
+const root = document.documentElement;
+const savedTheme = localStorage.getItem("trackerTheme");
+const preferredTheme = window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+
+function setTheme(theme) {
+  root.dataset.theme = theme;
+  const dark = theme === "dark";
+  themeToggle.setAttribute("aria-label", `Switch to ${dark ? "light" : "dark"} mode`);
+  themeToggle.querySelector(".theme-label").textContent = `${dark ? "Light" : "Dark"} mode`;
+  document.querySelector('meta[name="theme-color"]').content = dark ? "#191816" : "#f5f0e8";
+}
+
+setTheme(savedTheme || preferredTheme);
+themeToggle.addEventListener("click", () => {
+  const theme = root.dataset.theme === "dark" ? "light" : "dark";
+  setTheme(theme);
+  localStorage.setItem("trackerTheme", theme);
+});
+
+const menuToggle = $("menuToggle");
+const siteNav = $("siteNav");
+function closeMenu() {
+  siteNav.classList.remove("open");
+  menuToggle.setAttribute("aria-expanded", "false");
+  menuToggle.setAttribute("aria-label", "Open navigation");
+}
+menuToggle.addEventListener("click", () => {
+  const open = menuToggle.getAttribute("aria-expanded") !== "true";
+  siteNav.classList.toggle("open", open);
+  menuToggle.setAttribute("aria-expanded", String(open));
+  menuToggle.setAttribute("aria-label", open ? "Close navigation" : "Open navigation");
+});
+siteNav.addEventListener("click", (event) => {
+  if (event.target.closest("a")) closeMenu();
+});
+document.addEventListener("keydown", (event) => {
+  if (event.key === "Escape") closeMenu();
+});
+
+const sections = [...document.querySelectorAll("main > section[id]")];
+let observeBranches = () => {
+  document.querySelectorAll(".branch").forEach((branch) => branch.classList.add("is-visible"));
+};
+if ("IntersectionObserver" in window) {
+  const branchObserver = new IntersectionObserver((entries) => {
+    entries.forEach((entry) => {
+      if (entry.isIntersecting) {
+        entry.target.classList.add("is-visible");
+        branchObserver.unobserve(entry.target);
+      }
+    });
+  }, { rootMargin: "0px 0px -12% 0px", threshold: 0 });
+  observeBranches = () => {
+    document.querySelectorAll(".branch:not(.is-visible)").forEach((branch) => branchObserver.observe(branch));
+  };
+
+  const revealObserver = new IntersectionObserver((entries) => {
+    entries.forEach((entry) => {
+      if (entry.isIntersecting) {
+        entry.target.classList.add("is-visible");
+        revealObserver.unobserve(entry.target);
+      }
+    });
+  }, { rootMargin: "0px 0px -14% 0px", threshold: 0 });
+  sections.slice(1).forEach((section) => revealObserver.observe(section));
+
+  const navObserver = new IntersectionObserver((entries) => {
+    entries.forEach((entry) => {
+      if (!entry.isIntersecting) return;
+      document.querySelectorAll(".site-nav a").forEach((link) => {
+        link.classList.toggle("active", link.hash === `#${entry.target.id}`);
+      });
+    });
+  }, { threshold: .35 });
+  [...sections, $("adminCard")].forEach((section) => navObserver.observe(section));
+} else {
+  sections.forEach((section) => section.classList.add("is-visible"));
+}
+
 const fmt = (iso, tz) => iso ? new Intl.DateTimeFormat("en-GB", {
   dateStyle: "medium", timeStyle: "short", timeZone: tz || "Asia/Dhaka" }).format(new Date(iso)) : "—";
 const dateLabel = (iso) => {
@@ -36,19 +116,19 @@ async function load() {
 function render() {
   const s = state, tz = s.timezone;
   $("movieTitle").textContent = s.movie.title;
-  if (s.movie.poster_url) $("poster").innerHTML = `<img alt="${esc(s.movie.title)} poster" src="${esc(s.movie.poster_url)}" onerror="this.parentNode.innerHTML='<span>${esc(s.movie.title)}</span>'">`;
   $("lastChecked").textContent = fmt(s.last_checked, tz);
   $("nextCheck").textContent = fmt(s.next_check, tz);
   $("interval").textContent = `Every ${s.interval_minutes} min`;
   $("updateEvery").textContent = `Every check (${s.interval_minutes} min)`;
   $("updateSub").textContent = "sent after each scan";
   $("rcount").textContent = s.recipients_count;
+  $("branchCount").textContent = `${s.branches.length} monitored`;
   $("pulse").textContent = s.last_check_ok === false ? "Last check failed — will retry" : "Monitoring 24/7 on the server";
 
   const price = s.price_range ? priceText(s.price_range.min, s.price_range.max) : "";
   const dates = (s.default_dates || []).map(dateLabel).join(", ");
   $("targetLabel").textContent = `Tracking ${dates || "upcoming dates"}${price ? ` · tickets ${price}` : ""}`;
-  $("targetSub").textContent = `Only shows with tickets in that price range are tracked. 2D and 3D both count. You get an email after every check (every ${s.interval_minutes} min).`;
+  $("targetSub").textContent = `2D and 3D shows count. Email sent after each scan.`;
 
   const link = $("officialLink");
   if (s.movie.page_url) { link.href = s.movie.page_url; link.hidden = false; }
@@ -72,7 +152,7 @@ function render() {
     $("bannerSub").textContent = `No matching tickets are on sale yet. You'll get an email after every check (every ${s.interval_minutes} min).`;
   }
 
-  $("branches").innerHTML = s.branches.length ? s.branches.map(x => `
+  $("branchesList").innerHTML = s.branches.length ? s.branches.map(x => `
     <div class="branch ${x.is_primary ? "primary" : ""}">
       <div class="branch-head">
         <h3>${esc(x.branch)}${x.is_primary ? '<span class="tag">PRIMARY</span>' : ""}</h3>
@@ -92,11 +172,12 @@ function render() {
               <li>
                 <span class="slot-time">${esc(sl.time)}</span>
                 <span class="price">${esc(priceText(sl.price_min, sl.price_max))}</span>
-                <a class="btn go sm" target="_blank" rel="noopener" href="${esc(sl.booking_url)}">Book ↗</a>
+                <a class="btn go sm" target="_blank" rel="noopener" href="${esc(sl.booking_url)}">Book</a>
               </li>`).join("")}
           </ul>
         </li>`; }).join("")}</ul>` : ""}
     </div>`).join("") : '<p class="muted">First check is running…</p>';
+  observeBranches();
 
   $("history").innerHTML = s.updates.length ? s.updates.slice(0, 30).map(u => `
     <div class="h-item ${u.ok ? "" : "fail"}">

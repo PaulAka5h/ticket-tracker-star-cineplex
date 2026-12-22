@@ -6,7 +6,7 @@
 """
 import logging
 from concurrent.futures import ThreadPoolExecutor
-from datetime import datetime
+from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
 from . import notifier
@@ -17,9 +17,25 @@ from .scraper import scan as default_scan
 log = logging.getLogger("monitor")
 
 
-def effective_dates(pref: dict, s: Settings) -> list[str]:
-    """Recipient's chosen dates, or the configured default (21 Dec) when none chosen."""
-    return sorted(set(pref.get("dates") or s.default_track_dates))
+def rolling_dates(db: Database, today: str) -> list[str]:
+    """Track today through the day after the latest date with on-sale shows."""
+    start = date.fromisoformat(today)
+    on_sale_dates = [
+        date.fromisoformat(row["date"])
+        for row in db.list_showtimes()
+        if row["date"] >= today
+    ]
+    latest = max(on_sale_dates, default=start)
+    end = max(start, latest) + timedelta(days=1)
+    return [
+        (start + timedelta(days=offset)).isoformat()
+        for offset in range((end - start).days + 1)
+    ]
+
+
+def effective_dates(pref: dict, rolling_default: list[str]) -> list[str]:
+    """Use explicitly selected dates, or the rolling window when none are selected."""
+    return sorted(set(pref.get("dates") or rolling_default))
 
 
 def _slots_of(show) -> list[dict]:
@@ -70,9 +86,9 @@ def _item(branch: str, is_primary: bool, show) -> dict:
     }
 
 
-def _matches(pref: dict, item: dict, s: Settings) -> bool:
-    """Recipient's dates (or default 21 Dec) and branches (empty = all branches)."""
-    if item["date"] not in effective_dates(pref, s):
+def _matches(pref: dict, item: dict, rolling_default: list[str]) -> bool:
+    """Recipient's dates (or rolling default) and branches (empty = all branches)."""
+    if item["date"] not in effective_dates(pref, rolling_default):
         return False
     if pref.get("branches") and item["branch"] not in pref["branches"]:
         return False
@@ -131,6 +147,7 @@ def send_updates(
     3 minutes) while they still have upcoming tracked dates.
     """
     today = today or datetime.now(ZoneInfo(s.timezone)).date().isoformat()
+    rolling_default = rolling_dates(db, today)
     live = _live_items_from_db(db, today)
     skipped = 0
     jobs: list[tuple[str, list[dict], list[str], str]] = []
@@ -140,13 +157,13 @@ def send_updates(
             skipped += 1
             continue
 
-        tracked_dates = [d for d in effective_dates(pref, s) if d >= today]
+        tracked_dates = [d for d in effective_dates(pref, rolling_default) if d >= today]
 
         if not tracked_dates:
             skipped += 1
             continue
 
-        items = [it for it in live if _matches(pref, it, s)]
+        items = [it for it in live if _matches(pref, it, rolling_default)]
         on_sale_dates = {it["date"] for it in items}
         pending_dates = [d for d in tracked_dates if d not in on_sale_dates]
         jobs.append((
@@ -193,6 +210,7 @@ def run_check(
     s: Settings,
     scan_fn=default_scan,
     send_fn=notifier.send_update,
+    today: str | None = None,
 ) -> dict:
     try:
         result = scan_fn(s)
@@ -205,7 +223,7 @@ def run_check(
     msg = "OK" if result.movie_found else "OK - movie not found on the site yet"
     db.log_check(True, msg)
 
-    res = send_updates(db, s, send_fn)
+    res = send_updates(db, s, send_fn, today=today)
     res["ok"] = True
     res["live"] = [b.name for b in result.branches if b.status == "LIVE"]
     return res
