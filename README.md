@@ -1,8 +1,8 @@
 # Star Cineplex Ticket Tracker
 
 Watches the **official Star Cineplex API** for the movie set by `MOVIE_TITLE` (default:
-**Avengers: Doomsday**) and emails you after **every check** (default every 30 minutes; set
-`CHECK_EVERY_MINUTES=30`).
+**Avengers: Doomsday**) and emails you after **every check** (default every 60 minutes; set
+`CHECK_EVERY_MINUTES=60`).
 **Bashundhara City is the primary branch** and is always shown and listed first in every email.
 **Sony Square, Mirpur** is the other tracked branch.
 
