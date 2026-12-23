@@ -2,9 +2,9 @@
 
 Watches the **official Star Cineplex API** for the movie set by `MOVIE_TITLE` (default:
 **Avengers: Doomsday**) and emails you after **every check** (default every 30 minutes; set
-`CHECK_EVERY_MINUTES=3` for every 3 minutes).
+`CHECK_EVERY_MINUTES=30`).
 **Bashundhara City is the primary branch** and is always shown and listed first in every email.
-**Sony Square, Mirpur** is the other tracked branch (SKS Tower is no longer tracked).
+**Sony Square, Mirpur** is the other tracked branch.
 
 **Only tickets priced BDT 400–600 (inclusive) count. 2D and 3D both count.** A show is included when
 at least one of its ticket categories is in that range; the email and dashboard show **every show
@@ -56,7 +56,7 @@ Never use your normal password and never commit `.env`.
 | `PRIMARY_BRANCH_KEYWORD` | `bashundhara` | Branch keyword shown/listed first |
 | `KNOWN_BRANCHES` | `Bashundhara City;Sony Square, Mirpur` | Tracked branches (API venue names, `;`-separated so names may contain commas) |
 | `STAR_BASE_URL` | `https://starcineplex.com` | Public site base (booking links) |
-| `STAR_API_URL` | `https://api.kichole.com` | Official API base |
+| `STAR_API_URL` | — | Official API base |
 | `MIN_TICKET_PRICE_BDT` / `MAX_TICKET_PRICE_BDT` | `400` / `600` | Inclusive ticket price filter |
 | `CHECK_EVERY_MINUTES` | `30` | How often to scan + send update emails (use `3` for 3 min) |
 | `TIMEZONE` | `Asia/Dhaka` | Timezone for dates and schedules |

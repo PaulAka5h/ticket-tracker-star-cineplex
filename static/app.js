@@ -6,17 +6,15 @@ let token = sessionStorage.getItem("adminToken") || "";
 const themeToggle = $("themeToggle");
 const root = document.documentElement;
 const savedTheme = localStorage.getItem("trackerTheme");
-const preferredTheme = window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
-
 function setTheme(theme) {
   root.dataset.theme = theme;
   const dark = theme === "dark";
   themeToggle.setAttribute("aria-label", `Switch to ${dark ? "light" : "dark"} mode`);
   themeToggle.querySelector(".theme-label").textContent = `${dark ? "Light" : "Dark"} mode`;
-  document.querySelector('meta[name="theme-color"]').content = dark ? "#191816" : "#f5f0e8";
+  document.querySelector('meta[name="theme-color"]').content = dark ? "#0e0e0e" : "#f4f3ef";
 }
 
-setTheme(savedTheme || preferredTheme);
+setTheme(savedTheme || "dark");
 themeToggle.addEventListener("click", () => {
   const theme = root.dataset.theme === "dark" ? "light" : "dark";
   setTheme(theme);
@@ -133,6 +131,31 @@ function render() {
   const link = $("officialLink");
   if (s.movie.page_url) { link.href = s.movie.page_url; link.hidden = false; }
 
+  const poster = $("posterImage");
+  const posterWrap = $("moviePoster");
+  const posterFallback = $("posterFallback");
+  const posterUrl = s.movie.found_on_site ? s.movie.poster_url : null;
+  if (posterUrl) {
+    poster.alt = `${s.movie.title} poster`;
+    poster.onerror = () => {
+      if (poster.getAttribute("src") === posterUrl) {
+        poster.hidden = true;
+        posterFallback.hidden = false;
+      }
+    };
+    if (poster.getAttribute("src") !== posterUrl) poster.src = posterUrl;
+    poster.hidden = false;
+    posterFallback.hidden = true;
+    posterWrap.hidden = false;
+    $("overview").classList.add("has-poster");
+  } else {
+    poster.removeAttribute("src");
+    poster.hidden = true;
+    posterFallback.hidden = true;
+    posterWrap.hidden = true;
+    $("overview").classList.remove("has-poster");
+  }
+
   const b = $("banner");
   if (s.any_live) {
     b.className = "banner live";
@@ -223,7 +246,7 @@ function renderRecipients() {
       </div>
       <label class="check daily"><input type="checkbox" data-kind="daily" ${r.daily ? "checked" : ""}> Email me an update after every check (every ${esc(state ? state.interval_minutes : 3)} min)</label>
       <div class="row tight">
-        <button class="btn red sm" data-action="save">Save preferences</button>
+        <button class="btn accent sm" data-action="save">Save preferences</button>
         <button class="btn ghost sm" data-action="remove">Remove</button>
       </div>
     </div>`;

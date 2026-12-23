@@ -3,12 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="theme-color" content="#f5f0e8">
+<meta name="theme-color" content="#0e0e0e">
 <title>Star Cineplex Ticket Tracker</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,300;0,9..144,400;1,9..144,300;1,9..144,400&family=DM+Mono:ital,wght@0,300;0,400;0,500;1,300&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/static/style.css?v=20261223-2">
+<link href="https://fonts.googleapis.com/css2?family=Geist+Mono:wght@300;400;500;600;700&family=Instrument+Serif:ital@0;1&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/static/style.css?v=20261223-4">
 </head>
 <body>
 <header class="top">
@@ -37,6 +37,10 @@
         <a id="officialLink" class="btn ghost" target="_blank" rel="noopener" hidden>Official movie page</a>
       </div>
     </div>
+    <figure class="movie-poster" id="moviePoster" hidden>
+      <img id="posterImage" alt="" referrerpolicy="no-referrer">
+      <figcaption class="poster-fallback" id="posterFallback" hidden>Poster unavailable</figcaption>
+    </figure>
     <aside class="status-card" aria-label="Tracker status">
       <div class="status-card-header">
         <span class="status-card-title">Ticket status</span>
@@ -98,6 +102,6 @@
     <span class="footer-r">Developed by <span class="developer-name">Paul Akash</span></span>
   </div>
 </footer>
-<script src="/static/app.js?v=20261223-2"></script>
+<script src="/static/app.js?v=20261223-4"></script>
 </body>
 </html>
